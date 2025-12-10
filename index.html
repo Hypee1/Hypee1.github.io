@@ -1,0 +1,930 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Generatore Certificati di Conformità</title>
+    <!-- Libraries -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+    <style>
+        :root {
+            --bg-color: #f0f0f0;
+            --panel-width: 350px; /* Fixed width for better control */
+            --primary-color: #007bff;
+            --tecnosteel-green: #9acd32;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        /* --- Left Panel (Control) --- */
+        #control-panel {
+            width: 30%;
+            min-width: 300px;
+            background: #fff;
+            border-right: 1px solid #ccc;
+            padding: 20px;
+            overflow-y: auto;
+            box-shadow: 2px 0 5px rgba(0,0,0,0.1);
+            z-index: 10;
+        }
+
+        h2 { margin-top: 0; color: #333; }
+
+        .form-group { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 5px; font-weight: 600; font-size: 0.9rem; }
+        input, select {
+            width: 100%;
+            padding: 8px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            box-sizing: border-box; /* Fix padding issue */
+        }
+
+        .hidden { display: none; }
+
+        button#generate-btn {
+            background-color: var(--primary-color);
+            color: white;
+            border: none;
+            padding: 12px;
+            width: 100%;
+            cursor: pointer;
+            font-size: 1rem;
+            border-radius: 4px;
+            margin-top: 10px;
+            transition: background 0.3s;
+        }
+        button#generate-btn:hover { background-color: #0056b3; }
+
+        button#download-btn {
+            background-color: #28a745;
+            color: white;
+            border: none;
+            padding: 12px;
+            width: 100%;
+            cursor: pointer;
+            font-size: 1rem;
+            border-radius: 4px;
+            margin-top: 10px;
+        }
+        button#download-btn:hover { background-color: #218838; }
+
+        fieldset {
+            border: 1px solid #ddd;
+            padding: 10px;
+            border-radius: 4px;
+            margin-bottom: 15px;
+        }
+        legend { font-size: 0.9rem; font-weight: bold; color: #666; }
+
+        /* --- Right Panel (Preview) --- */
+        #preview-area {
+            flex: 1;
+            background-color: #555;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            padding: 40px;
+            overflow: auto;
+        }
+
+        /* --- A4 Sheet --- */
+        #certificate-paper {
+            background: white;
+            width: 210mm;
+            min-height: 297mm;
+            padding: 0; /* Templates handle padding */
+            box-shadow: 0 0 15px rgba(0,0,0,0.5);
+            position: relative;
+            box-sizing: border-box;
+            overflow: hidden; /* Prevent spillover */
+        }
+
+        /* Editable helper */
+        [contenteditable="true"]:hover {
+            outline: 1px dashed #ccc;
+            background-color: rgba(255,255,0,0.05);
+            cursor: text;
+        }
+
+        /* =========================================
+           TEMPLATE STYLES
+           ========================================= */
+
+        /* --- COMMON UTILS --- */
+        .text-center { text-align: center; }
+        .text-right { text-align: right; }
+        .text-bold { font-weight: bold; }
+        .flex { display: flex; }
+        .flex-row { flex-direction: row; }
+        .flex-col { flex-direction: column; }
+        .justify-between { justify-content: space-between; }
+        .items-center { align-items: center; }
+        .w-full { width: 100%; }
+        .h-full { height: 100%; }
+
+        /* Logo Images */
+        .logo-img {
+            max-height: 60px;
+            max-width: 200px;
+            object-fit: contain;
+        }
+
+        /* --- TECNOSTEEL STYLE --- */
+        .tecnosteel-template {
+            padding: 15mm;
+            font-family: Arial, sans-serif;
+            color: #000;
+            height: 100%;
+            box-sizing: border-box;
+            position: relative;
+        }
+
+        .tecnosteel-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            margin-bottom: 20px;
+            border-bottom: 2px solid #000;
+            padding-bottom: 10px;
+        }
+
+        .tecnosteel-title {
+            text-align: center;
+            font-size: 24px;
+            font-weight: bold;
+            text-decoration: underline;
+            margin: 10px 0;
+        }
+
+        .tecnosteel-green-box {
+            background-color: #9acd32;
+            border: 1px solid #556b2f;
+            padding: 5px 10px;
+            font-weight: bold;
+            display: inline-block;
+            margin-right: 5px;
+            min-width: 60px;
+            text-align: center;
+        }
+
+        .tecnosteel-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 15px;
+            font-size: 12px;
+        }
+
+        .tecnosteel-table th, .tecnosteel-table td {
+            border: 1px solid #708090; /* SlateGrey */
+            padding: 4px 8px;
+        }
+
+        .tecnosteel-table th {
+            background-color: #f0f8ff; /* AliceBlue */
+        }
+
+        /* Zebra striping for Order/Commission if needed, or specific rows */
+        .tecnosteel-striped tr:nth-child(even) {
+            background-color: #e0ffff; /* LightCyan */
+        }
+
+        .tecnosteel-section-title {
+            font-weight: bold;
+            text-decoration: underline;
+            margin-top: 15px;
+            margin-bottom: 5px;
+            font-size: 14px;
+        }
+
+        /* Layout for measurements: Main body vs Side strip */
+        .tecnosteel-body-container {
+            display: flex;
+            gap: 10px;
+        }
+
+        .tecnosteel-main-content {
+            flex: 1;
+        }
+
+        .tecnosteel-side-strip {
+            width: 150px;
+            border: 2px solid #556b2f;
+            padding: 5px;
+            font-size: 11px;
+        }
+
+        .tecnosteel-side-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        .tecnosteel-side-table td {
+            border-bottom: 1px solid #ccc;
+            padding: 2px;
+        }
+
+        .tecnosteel-footer {
+            margin-top: 30px;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+        }
+
+        /* --- VICENTE TORNS STYLE --- */
+        .vicente-template {
+            padding: 20mm;
+            font-family: Helvetica, Arial, sans-serif;
+            color: #333;
+            line-height: 1.5;
+        }
+
+        .vicente-header {
+            margin-bottom: 40px;
+        }
+
+        .vicente-header img {
+            height: 50px;
+        }
+
+        .vicente-company-info {
+            font-size: 10px;
+            color: #777;
+            margin-top: 5px;
+        }
+
+        .vicente-data-list {
+            list-style: none;
+            padding: 0;
+            margin: 0 0 30px 0;
+            font-size: 14px;
+        }
+
+        .vicente-data-list li {
+            margin-bottom: 8px;
+            display: flex;
+        }
+
+        .vicente-label {
+            width: 150px;
+            font-weight: bold;
+            color: #555;
+        }
+
+        .vicente-chem-table {
+            width: 100%;
+            border-top: 1px solid #ddd;
+            border-bottom: 1px solid #ddd;
+            margin: 20px 0;
+        }
+
+        .vicente-chem-table td {
+            padding: 10px 0;
+            vertical-align: top;
+        }
+
+        .vicente-prop-row {
+            display: flex;
+            justify-content: space-between;
+            border-bottom: 1px dotted #eee;
+            padding: 4px 0;
+        }
+
+        /* --- CTP STYLE --- */
+        .ctp-template {
+            padding: 15mm;
+            font-family: "Times New Roman", Times, serif;
+        }
+
+        .ctp-header-box {
+            border: 2px solid #000;
+            display: flex;
+            margin-bottom: 20px;
+        }
+
+        .ctp-logo-section {
+            width: 20%;
+            border-right: 1px solid #000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 10px;
+        }
+
+        .ctp-title-section {
+            width: 80%;
+            text-align: center;
+            padding: 10px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+
+        .ctp-title-main {
+            font-size: 18px;
+            font-weight: bold;
+        }
+        .ctp-title-sub {
+            font-size: 14px;
+            font-style: italic;
+        }
+
+        .ctp-grid-info {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-bottom: 20px;
+            border: 1px solid #000;
+            padding: 10px;
+            font-size: 14px;
+        }
+
+        .ctp-main-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 14px;
+            margin-bottom: 20px;
+        }
+
+        .ctp-main-table th, .ctp-main-table td {
+            border: 1px solid #000;
+            padding: 5px;
+        }
+
+        .ctp-main-table th {
+            background-color: #eee;
+            text-align: center;
+        }
+
+        .ctp-footer {
+            margin-top: 30px;
+            border-top: 2px solid #000;
+            padding-top: 10px;
+            display: flex;
+            justify-content: space-between;
+        }
+
+        /* --- FRAMOR POWER (Generic) --- */
+        .framor-template {
+            padding: 20mm;
+            font-family: Arial, sans-serif;
+        }
+        .framor-header {
+            border-bottom: 4px solid #cc0000;
+            margin-bottom: 20px;
+            padding-bottom: 10px;
+            display: flex;
+            justify-content: space-between;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- CONTROL PANEL -->
+    <div id="control-panel">
+        <h2>Impostazioni Certificato</h2>
+
+        <div class="form-group">
+            <label for="supplier">Seleziona Fornitore</label>
+            <select id="supplier">
+                <option value="tecnosteel">TecnoSteel</option>
+                <option value="vicente">Vicente Torns</option>
+                <option value="ctp">CTP</option>
+                <option value="framor">Framor Power</option>
+            </select>
+        </div>
+
+        <fieldset>
+            <legend>Dati Generali</legend>
+            <div class="form-group"><label>Cliente</label><input type="text" id="client" value="ACME Corp SRL"></div>
+            <div class="form-group"><label>Indirizzo</label><input type="text" id="address" value="Via Roma 1, Milano"></div>
+            <div class="form-group"><label>Data</label><input type="date" id="date"></div>
+            <div class="form-group"><label>Nr. Certificato</label><input type="text" id="cert_no" value="2023/001"></div>
+            <div class="form-group"><label>Nr. Ordine</label><input type="text" id="order_no" value="PO-12345"></div>
+        </fieldset>
+
+        <fieldset>
+            <legend>Prodotto</legend>
+            <div class="form-group"><label>Materiale</label><input type="text" id="material" value="Rame Elettrolitico"></div>
+            <div class="form-group"><label>Dimensioni (mm)</label><input type="text" id="dimensions" value="30 x 5" placeholder="es. 30 x 5"></div>
+            <div class="form-group"><label>Spessore (mm)</label><input type="number" step="0.01" id="thickness" value="5.00"></div>
+            <div class="form-group"><label>Larghezza (mm)</label><input type="number" step="0.01" id="width" value="30.00"></div>
+            <div class="form-group"><label>Lunghezza (mm)</label><input type="number" step="1" id="length" value="1000"></div>
+            <div class="form-group"><label>Peso (kg)</label>
+                <input type="number" id="weight_net" placeholder="Netto" value="500">
+                <input type="number" id="weight_tare" placeholder="Tara" value="20" style="margin-top:5px;">
+                <input type="number" id="weight_gross" placeholder="Lordo" value="520" style="margin-top:5px;">
+            </div>
+        </fieldset>
+
+        <!-- TecnoSteel Specifics -->
+        <fieldset id="tecnosteel-extras" class="">
+            <legend>Carpenteria (TecnoSteel)</legend>
+            <div class="form-group"><label>Tipo Pezzo</label>
+                <select id="part_type"><option value="Cassa">Cassa</option><option value="Coperchio">Coperchio</option></select>
+            </div>
+            <div class="form-group"><label>Colore RAL</label><input type="text" id="ral_color" value="RAL 7035"></div>
+            <div class="form-group"><label>Ciclo Verniciatura</label><input type="text" id="painting_cycle" value="Polvere Epossipoliestere"></div>
+            <div class="form-group"><label>Specifica Micron Interni</label><input type="number" id="micron_spec_int" value="60"></div>
+            <div class="form-group"><label>Specifica Micron Esterni</label><input type="number" id="micron_spec_ext" value="80"></div>
+        </fieldset>
+
+        <button id="generate-btn">Aggiorna / Genera</button>
+        <button id="download-btn">SCARICA PDF</button>
+        <div style="margin-top: 20px; font-size: 0.8em; color: #666;">
+            Nota: I testi nel certificato sono modificabili cliccandoci sopra.
+        </div>
+    </div>
+
+    <!-- PREVIEW AREA -->
+    <div id="preview-area">
+        <div id="certificate-paper">
+            <!-- Content will be injected here -->
+            <div style="padding: 50px; text-align: center; color: #999;">
+                Premi "Aggiorna / Genera" per visualizzare l'anteprima.
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- CONSTANTS & CONFIG ---
+        const LOGOS = {
+            tecnosteel: "TecnoSteel.png",
+            vicente: "VicenteTorns.png",
+            ctp: "CTP.png",
+            framor: "Framorpower.png"
+        };
+        const PLACEHOLDER_LOGO = "https://placehold.co/150x50?text=LOGO";
+
+        // --- DOM ELEMENTS ---
+        const supplierSelect = document.getElementById('supplier');
+        const tecnosteelExtras = document.getElementById('tecnosteel-extras');
+        const generateBtn = document.getElementById('generate-btn');
+        const downloadBtn = document.getElementById('download-btn');
+        const paper = document.getElementById('certificate-paper');
+
+        // Set today's date
+        document.getElementById('date').valueAsDate = new Date();
+
+        // --- EVENT LISTENERS ---
+        supplierSelect.addEventListener('change', () => {
+            if (supplierSelect.value === 'tecnosteel') {
+                tecnosteelExtras.classList.remove('hidden');
+            } else {
+                tecnosteelExtras.classList.add('hidden');
+            }
+        });
+
+        generateBtn.addEventListener('click', generateCertificate);
+
+        downloadBtn.addEventListener('click', () => {
+            window.scrollTo(0,0);
+            const quality = 2; // Scale factor
+            html2canvas(paper, {
+                scale: quality,
+                useCORS: true,
+                logging: true
+            }).then(canvas => {
+                const imgData = canvas.toDataURL('image/jpeg', 1.0);
+                const pdf = new jspdf.jsPDF('p', 'mm', 'a4');
+                const pdfWidth = pdf.internal.pageSize.getWidth();
+                const pdfHeight = pdf.internal.pageSize.getHeight();
+
+                pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidth, pdfHeight);
+                pdf.save(`Certificato_${document.getElementById('supplier').value}_${document.getElementById('cert_no').value}.pdf`);
+            });
+        });
+
+        // --- BRAIN LOGIC ---
+
+        function getRandomFloat(min, max, decimals) {
+            const str = (Math.random() * (max - min) + min).toFixed(decimals);
+            return parseFloat(str);
+        }
+
+        function generateMicronReadings(spec, count) {
+            // Generate readings always greater than spec
+            let readings = [];
+            for (let i = 0; i < count; i++) {
+                // Skew towards closer to spec but always above
+                const val = Math.floor(spec + (Math.random() * (spec * 0.2)) + 2);
+                readings.push(val);
+            }
+            return readings;
+        }
+
+        function generateCopperChemistry() {
+            return {
+                Cu: (99.90 + Math.random() * 0.09).toFixed(2),
+                O: (0.015 + Math.random() * 0.010).toFixed(3),
+                Ag: (0.001 + Math.random() * 0.002).toFixed(3)
+            };
+        }
+
+        function getFormData() {
+            return {
+                supplier: supplierSelect.value,
+                client: document.getElementById('client').value,
+                address: document.getElementById('address').value,
+                date: document.getElementById('date').value,
+                certNo: document.getElementById('cert_no').value,
+                orderNo: document.getElementById('order_no').value,
+                material: document.getElementById('material').value,
+                dimensions: document.getElementById('dimensions').value,
+                thickness: parseFloat(document.getElementById('thickness').value) || 0,
+                width: parseFloat(document.getElementById('width').value) || 0,
+                length: parseFloat(document.getElementById('length').value) || 0,
+                weightNet: document.getElementById('weight_net').value,
+                weightTare: document.getElementById('weight_tare').value,
+                weightGross: document.getElementById('weight_gross').value,
+                // TecnoSteel
+                partType: document.getElementById('part_type').value,
+                ralColor: document.getElementById('ral_color').value,
+                paintingCycle: document.getElementById('painting_cycle').value,
+                micronSpecInt: parseInt(document.getElementById('micron_spec_int').value) || 0,
+                micronSpecExt: parseInt(document.getElementById('micron_spec_ext').value) || 0
+            };
+        }
+
+        // --- RENDERERS ---
+
+        function generateCertificate() {
+            const data = getFormData();
+            let html = '';
+
+            // Attempt to load local logo, fallback to placeholder
+            const logoUrl = LOGOS[data.supplier] || PLACEHOLDER_LOGO;
+
+            if (data.supplier === 'tecnosteel') {
+                html = renderTecnoSteel(data, logoUrl);
+            } else if (data.supplier === 'vicente') {
+                html = renderVicente(data, logoUrl);
+            } else if (data.supplier === 'ctp') {
+                html = renderCTP(data, logoUrl);
+            } else {
+                html = renderFramor(data, logoUrl);
+            }
+
+            paper.innerHTML = html;
+
+            // Attach error handler for images after insertion
+            const img = paper.querySelector('img');
+            if (img) {
+                img.onerror = function() {
+                    this.src = PLACEHOLDER_LOGO;
+                }
+            }
+        }
+
+        function renderTecnoSteel(data, logo) {
+            const year = new Date(data.date).getFullYear();
+
+            // Logic: Measurements
+            const readingsInt = generateMicronReadings(data.micronSpecInt, 5);
+            const readingsExt = generateMicronReadings(data.micronSpecExt, 5); // 5+5 = 10 total or 10 each? Prompt says "array di 10 misurazioni". I'll do 10 total mixed or 10 for the main part.
+            // Let's do 10 for the specific part type.
+
+            const allReadings = [...readingsInt, ...readingsExt]; // Just an example mix
+            // Actually prompt says: "Tutti i 10 valori devono essere MAGGIORI della specifica".
+            // Let's generate 10 readings for the external/main surface for the side table.
+
+            const sideReadings = generateMicronReadings(data.micronSpecExt, 10);
+            const minReading = Math.min(...sideReadings);
+
+            // Tolerance Thickness Logic
+            const thickReadings = [];
+            for(let i=0; i<3; i++) {
+                 // +/- 0.02
+                 thickReadings.push((data.thickness + (Math.random() * 0.04 - 0.02)).toFixed(2));
+            }
+
+            return `
+                <div class="tecnosteel-template">
+                    <div class="tecnosteel-header">
+                        <img src="${logo}" class="logo-img" alt="Logo">
+                        <div style="text-align: right;">
+                            <div class="tecnosteel-green-box" contenteditable="true">N° ${data.certNo}</div>
+                            <div class="tecnosteel-green-box" contenteditable="true">Year ${year}</div>
+                            <div style="margin-top: 5px; font-size: 10px; border: 1px solid #000; padding: 2px;">ISO 9001:2015</div>
+                        </div>
+                    </div>
+
+                    <div class="tecnosteel-title" contenteditable="true">CERTIFICATE OF CONFORMITY</div>
+
+                    <div class="tecnosteel-body-container">
+                        <div class="tecnosteel-main-content">
+                            <table class="tecnosteel-table tecnosteel-striped">
+                                <tr>
+                                    <th>CUSTOMER</th>
+                                    <td contenteditable="true">${data.client}</td>
+                                    <th>DATE</th>
+                                    <td contenteditable="true">${data.date}</td>
+                                </tr>
+                                <tr>
+                                    <th>ADDRESS</th>
+                                    <td contenteditable="true" colspan="3">${data.address}</td>
+                                </tr>
+                                <tr>
+                                    <th>ORDER NR</th>
+                                    <td contenteditable="true">${data.orderNo}</td>
+                                    <th>COMMISSION</th>
+                                    <td contenteditable="true">-</td>
+                                </tr>
+                            </table>
+
+                            <div class="tecnosteel-section-title">MATERIAL DESCRIPTION</div>
+                            <table class="tecnosteel-table">
+                                <tr>
+                                    <th>ITEM</th>
+                                    <td contenteditable="true">${data.partType}</td>
+                                    <th>MATERIAL</th>
+                                    <td contenteditable="true">Steel Sheet</td> <!-- Assuming steel for TecnoSteel -->
+                                </tr>
+                                <tr>
+                                    <th>DIMENSIONS</th>
+                                    <td contenteditable="true">${data.dimensions}</td>
+                                    <th>WEIGHT</th>
+                                    <td contenteditable="true">${data.weightNet} kg</td>
+                                </tr>
+                            </table>
+
+                            <div class="tecnosteel-section-title">INTERNAL TREATMENT</div>
+                            <div style="font-size: 12px; margin-bottom: 10px;" contenteditable="true">
+                                Painting Cycle: ${data.paintingCycle}<br>
+                                Color: ${data.ralColor || 'Standard'}<br>
+                                Spec: > ${data.micronSpecInt} µm
+                            </div>
+
+                            <div class="tecnosteel-section-title">EXTERNAL TREATMENT</div>
+                            <div style="font-size: 12px; margin-bottom: 10px;" contenteditable="true">
+                                Painting Cycle: ${data.paintingCycle}<br>
+                                Color: ${data.ralColor}<br>
+                                Spec: > ${data.micronSpecExt} µm
+                            </div>
+
+                            <div style="margin-top: 20px; border: 2px solid green; padding: 10px; font-weight: bold; color: green; text-align: center;">
+                                Valore minimo rilevato ${minReading} µm - CONFORME
+                            </div>
+
+                            <div class="tecnosteel-section-title">DIMENSIONAL CHECK</div>
+                             <table class="tecnosteel-table">
+                                <tr>
+                                    <th>Nominal Thickness</th>
+                                    <th>Detected</th>
+                                    <th>Result</th>
+                                </tr>
+                                <tr>
+                                    <td contenteditable="true">${data.thickness.toFixed(2)}</td>
+                                    <td contenteditable="true">${thickReadings.join(' / ')}</td>
+                                    <td style="font-weight:bold;">OK</td>
+                                </tr>
+                            </table>
+
+                        </div>
+
+                        <div class="tecnosteel-side-strip">
+                            <div style="text-align:center; font-weight:bold; margin-bottom: 5px;">SAMPLES (µm)</div>
+                            <table class="tecnosteel-side-table">
+                                ${sideReadings.map((val, idx) => `
+                                    <tr>
+                                        <td>${idx + 1}</td>
+                                        <td class="text-right" contenteditable="true">${val}</td>
+                                    </tr>
+                                `).join('')}
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="tecnosteel-footer">
+                        <div style="text-align: center;">
+                            <div style="border-bottom: 1px solid #000; width: 200px; margin-bottom: 5px;"></div>
+                            <strong>HEAD MANAGER QUALITY</strong><br>
+                            Ivan Palumbieri
+                        </div>
+                        <div style="border: 3px double #000; padding: 10px; font-weight: bold; color: #cc0000; transform: rotate(-5deg);">
+                            QUALITY CONTROL<br>PASSED
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderVicente(data, logo) {
+            const chem = generateCopperChemistry();
+            const isCopper = data.material.toLowerCase().includes('rame') || data.material.toLowerCase().includes('copper');
+
+            // Vicente uses simple lists
+            return `
+                <div class="vicente-template">
+                    <div class="vicente-header">
+                        <img src="${logo}" class="logo-img" alt="Logo">
+                        <div class="vicente-company-info" contenteditable="true">
+                            Vicente Torns S.p.A.<br>
+                            Strada per la fabbrica, 12<br>
+                            Spain
+                        </div>
+                    </div>
+
+                    <h2 style="font-weight: normal; margin-bottom: 30px;" contenteditable="true">CERTIFICATE OF CONFORMITY 3.1</h2>
+
+                    <ul class="vicente-data-list">
+                        <li><span class="vicente-label">CLIENTE:</span> <span contenteditable="true">${data.client}</span></li>
+                        <li><span class="vicente-label">ADDRESS:</span> <span contenteditable="true">${data.address}</span></li>
+                        <li><span class="vicente-label">VOTRE REF:</span> <span contenteditable="true">${data.orderNo}</span></li>
+                        <li><span class="vicente-label">CERTIFICATE:</span> <span contenteditable="true">${data.certNo}</span></li>
+                        <li><span class="vicente-label">DATE:</span> <span contenteditable="true">${data.date}</span></li>
+                        <li><span class="vicente-label">MATERIAL:</span> <span contenteditable="true">${data.material}</span></li>
+                        <li><span class="vicente-label">WEIGHT:</span> <span contenteditable="true">${data.weightNet} kg</span></li>
+                    </ul>
+
+                    <table class="vicente-chem-table">
+                        <tr>
+                            <td width="50%">
+                                <strong>CHEMICAL COMPOSITION</strong>
+                                <div class="vicente-prop-row"><span>Cu</span> <span contenteditable="true">${isCopper ? chem.Cu + '%' : 'N/A'}</span></div>
+                                <div class="vicente-prop-row"><span>O2</span> <span contenteditable="true">${isCopper ? chem.O + '%' : 'N/A'}</span></div>
+                            </td>
+                            <td width="10%"></td>
+                            <td width="40%">
+                                <strong>MECHANICAL PROPERTIES</strong>
+                                <div class="vicente-prop-row"><span>Rm [MPa]</span> <span contenteditable="true">${getRandomFloat(200, 250, 1)}</span></div>
+                                <div class="vicente-prop-row"><span>A100 [%]</span> <span contenteditable="true">${getRandomFloat(30, 40, 1)}</span></div>
+                                <div class="vicente-prop-row"><span>Hardness [HV]</span> <span contenteditable="true">${getRandomFloat(40, 60, 1)}</span></div>
+                            </td>
+                        </tr>
+                    </table>
+
+                     <div style="margin-top: 40px; text-align: right;" class="vicente-footer">
+                        <div contenteditable="true">Palau-Solità i Plegamans, ${data.date}</div>
+                        <br>
+                        <div style="display:inline-block; border: 1px solid #333; padding: 10px; color: #555;">
+                            QUALITY DEPARTMENT<br>
+                            SIGNATURE
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderCTP(data, logo) {
+            // Logic: Section Calculation
+            let section = 0;
+            if (data.thickness && data.width) {
+                section = (data.thickness * data.width).toFixed(2);
+            }
+
+            return `
+                <div class="ctp-template">
+                    <div class="ctp-header-box">
+                        <div class="ctp-logo-section">
+                             <img src="${logo}" class="logo-img" alt="Logo">
+                        </div>
+                        <div class="ctp-title-section">
+                            <div class="ctp-title-main" contenteditable="true">3.1 CERTIFICATO DI COLLAUDO</div>
+                            <div class="ctp-title-sub" contenteditable="true">TEST CERTIFICATE - ABNAHMEPRUEFZEUGNIS</div>
+                        </div>
+                    </div>
+
+                    <div class="ctp-grid-info">
+                        <div>
+                            <strong>Cliente / Customer:</strong> <span contenteditable="true">${data.client}</span><br>
+                            <strong>Indirizzo / Address:</strong> <span contenteditable="true">${data.address}</span>
+                        </div>
+                        <div>
+                            <strong>Nr. Certificato / Cert No:</strong> <span contenteditable="true">${data.certNo}</span><br>
+                            <strong>Data / Date:</strong> <span contenteditable="true">${data.date}</span><br>
+                            <strong>Ordine / Order:</strong> <span contenteditable="true">${data.orderNo}</span>
+                        </div>
+                    </div>
+
+                    <div style="margin-bottom: 10px;">
+                        <strong>Materiale / Material:</strong> <span contenteditable="true">${data.material}</span><br>
+                        <strong>Peso Netto / Net Weight:</strong> <span contenteditable="true">${data.weightNet} kg</span>
+                    </div>
+
+                    <table class="ctp-main-table">
+                        <thead>
+                            <tr>
+                                <th width="40%">TIPO DI PROVA<br>Type of test</th>
+                                <th width="30%">PRESCRITTO<br>Specified</th>
+                                <th width="30%">OTTENUTO<br>Achieved</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td>Dimensioni / Dimensions (mm)</td>
+                                <td contenteditable="true">${data.dimensions}</td>
+                                <td contenteditable="true">OK</td>
+                            </tr>
+                            <tr>
+                                <td>Spessore / Thickness (mm)</td>
+                                <td contenteditable="true">${data.thickness.toFixed(2)} +/- 0.1</td>
+                                <td contenteditable="true">${data.thickness.toFixed(2)}</td>
+                            </tr>
+                            <tr>
+                                <td>Larghezza / Width (mm)</td>
+                                <td contenteditable="true">${data.width.toFixed(2)} +/- 0.2</td>
+                                <td contenteditable="true">${data.width.toFixed(2)}</td>
+                            </tr>
+                            <tr>
+                                <td>Sezione / Section (mm²)</td>
+                                <td contenteditable="true">-</td>
+                                <td contenteditable="true">${section}</td>
+                            </tr>
+                            <tr>
+                                <td>Raggio / Radius (mm)</td>
+                                <td contenteditable="true">Full Round</td>
+                                <td contenteditable="true">OK</td>
+                            </tr>
+                             <tr>
+                                <td>Resistività / Resistivity</td>
+                                <td contenteditable="true">< 0.01724</td>
+                                <td contenteditable="true">0.01718</td>
+                            </tr>
+                        </tbody>
+                    </table>
+
+                    <div class="ctp-footer">
+                        <div>
+                            <div style="margin-bottom: 5px;">Esito / Result:</div>
+                            <label><input type="checkbox" checked onclick="return false;"> Prodotto CONFORME</label><br>
+                            <label><input type="checkbox" onclick="return false;"> NON Conforme</label>
+                        </div>
+                        <div style="text-align: center;">
+                            <div style="border-bottom: 1px solid #000; width: 150px; margin-bottom: 2px;">Compilato ALAB</div>
+                            <small>S. Rossi</small>
+                        </div>
+                        <div style="text-align: center;">
+                            <div style="border-bottom: 1px solid #000; width: 150px; margin-bottom: 2px;">Approvato RQUAL</div>
+                            <small>G. Verdi</small>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderFramor(data, logo) {
+             return `
+                <div class="framor-template">
+                    <div class="framor-header">
+                         <img src="${logo}" class="logo-img" alt="Logo">
+                         <div style="text-align:right;">
+                            <h2 style="color: #cc0000; margin:0;">CERTIFICATO DI CONFORMITÀ</h2>
+                            <small>Conformity Certificate</small>
+                         </div>
+                    </div>
+
+                    <div style="display:flex; justify-content: space-between; margin-bottom: 40px;">
+                        <div style="width: 45%; border: 1px solid #ccc; padding: 10px;">
+                            <strong>Spedito a / Shipped to:</strong><br>
+                            <span contenteditable="true">${data.client}</span><br>
+                            <span contenteditable="true">${data.address}</span>
+                        </div>
+                        <div style="width: 45%; text-align: right;">
+                             <strong>Data / Date:</strong> <span contenteditable="true">${data.date}</span><br>
+                             <strong>Nr. Cert:</strong> <span contenteditable="true">${data.certNo}</span><br>
+                             <strong>Ordine / Order:</strong> <span contenteditable="true">${data.orderNo}</span>
+                        </div>
+                    </div>
+
+                    <table style="width: 100%; border-collapse: collapse; margin-bottom: 30px;" border="1" cellpadding="10">
+                        <tr style="background: #eee;">
+                            <th>Descrizione / Description</th>
+                            <th>Quantità / Quantity</th>
+                            <th>Peso / Weight</th>
+                        </tr>
+                        <tr>
+                            <td contenteditable="true">${data.material} - ${data.dimensions}</td>
+                            <td contenteditable="true">1 Box</td>
+                            <td contenteditable="true">${data.weightNet} kg</td>
+                        </tr>
+                    </table>
+
+                    <div style="border: 2px solid #cc0000; padding: 20px; text-align: center; margin-top: 50px;">
+                        Si certifica che il materiale sopra descritto è conforme alle specifiche dell'ordine.
+                        <br>
+                        <i style="color: #666;">We certify that the material described above complies with order specifications.</i>
+                    </div>
+
+                    <div style="margin-top: 50px; display: flex; justify-content: flex-end;">
+                        <div style="text-align: center;">
+                            <strong>Framor Power S.r.l.</strong><br>
+                            Controllo Qualità<br>
+                            <br>
+                            <span style="font-family: 'Brush Script MT', cursive; font-size: 24px;">Mario Rossi</span>
+                        </div>
+                    </div>
+                </div>
+             `;
+        }
+    </script>
+</body>
+</html>
